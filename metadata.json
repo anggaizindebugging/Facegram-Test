@@ -1,0 +1,6 @@
+{
+  "name": "Facegram",
+  "description": "Website media sosial sederhana dan referensi implementasi LKS SMK Web Technologies 2025 (REST API, React, dan ER Diagram).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

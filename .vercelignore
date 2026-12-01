@@ -1,0 +1,5 @@
+.playwright-cli
+.aistudio
+data
+uploads
+*.test.ts
