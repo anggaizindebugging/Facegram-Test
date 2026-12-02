@@ -115,7 +115,14 @@ export function createFacegramApp() {
   const urlencodedParser = express.urlencoded({ extended: true });
 
   app.use((req, res, next) => {
-    if (req.body !== undefined && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    if (req.body !== undefined) {
+      if (typeof req.body === 'string' && req.headers['content-type']?.includes('application/json')) {
+        try {
+          req.body = JSON.parse(req.body);
+        } catch {
+          // Leave body as-is if invalid JSON
+        }
+      }
       next();
       return;
     }
@@ -123,7 +130,7 @@ export function createFacegramApp() {
   });
 
   app.use((req, res, next) => {
-    if (req.body !== undefined && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    if (req.body !== undefined) {
       next();
       return;
     }

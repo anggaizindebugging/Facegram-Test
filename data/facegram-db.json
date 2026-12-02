@@ -1,5 +1,5 @@
 {
-  "next_user_id": 5,
+  "next_user_id": 6,
   "next_post_id": 6,
   "next_attachment_id": 6,
   "next_follow_id": 4,
@@ -43,6 +43,16 @@
       "is_private": false,
       "password_hash": "cfb13ae4593c2aad0e23cdb159546c63:b0638aae66019d70972778f937fd1e891f6f75dad919797870d6b1bdff96c67d773ee605fac41cd07aed4825f950ec3370d3e2360bf074db740c01502c14d71c",
       "created_at": "2026-11-30T01:37:56.729Z"
+    },
+    {
+      "id": 5,
+      "full_name": "Rani Wijaya",
+      "username": "rani_lks_verify",
+      "bio": "Peserta LKS Web Tech",
+      "avatar_url": null,
+      "is_private": false,
+      "password_hash": "c1dce50956930f9d615af9b4767a0235:fffc2f17bf7386ab6f9adc0c96f5b50e7e5fc35341fc0f0e3f5a5ed20be3c734e18d703cb536ae65aab251857eebc41c451ff9b22b91361b40532a6b8339f2d0",
+      "created_at": "2026-12-02T08:07:23.271Z"
     }
   ],
   "posts": [
