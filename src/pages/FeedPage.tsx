@@ -16,7 +16,7 @@ import { Avatar } from '../components/Avatar';
 import { PostCard } from '../components/PostCard';
 
 export function FeedPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [posts, setPosts] = useState<HydratedPost[]>([]);
   const [following, setFollowing] = useState<FollowingListItem[]>([]);
   const [suggestions, setSuggestions] = useState<DiscoverUserItem[]>([]);
@@ -28,20 +28,29 @@ export function FeedPage() {
     setLoading(true);
     setError(null);
     try {
-      const [feedPosts, followingList, allUsers] = await Promise.all([
-        apiGetFeedPosts(),
-        apiGetFollowing(),
-        apiGetUsers(),
-      ]);
+      const feedPosts = await apiGetFeedPosts();
+      const followingList = await apiGetFollowing();
+      const allUsers = await apiGetUsers();
       setPosts(feedPosts);
       setFollowing(followingList);
-      setSuggestions(allUsers.filter((u) => !u.is_your_account && u.following_status === 'not-following'));
-    } catch {
+      setSuggestions(
+        allUsers.filter((u) => !u.is_your_account && u.following_status === 'not-following')
+      );
+    } catch (err) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'response' in err &&
+        (err as { response?: { status?: number } }).response?.status === 401
+      ) {
+        await logout();
+        return;
+      }
       setError('Gagal memuat newsfeed. Coba muat ulang halaman.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [logout]);
 
   useEffect(() => {
     loadFeedData();

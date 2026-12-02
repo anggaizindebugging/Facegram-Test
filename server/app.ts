@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
-import { signBearerToken, verifyBearerToken } from '../src/shared/authToken';
+import { signBearerToken, verifyBearerToken } from '../src/shared/authToken.js';
 import {
   buildUserProfileView,
   getFollowingList,
@@ -13,14 +13,14 @@ import {
   validateFollowAction,
   validateRegistrationInput,
   type UserRecord,
-} from '../src/shared/facegramDomain';
+} from '../src/shared/facegramDomain.js';
 import {
   IS_SERVERLESS,
   hashPassword,
   loadDatabase,
   saveDatabase,
   verifyPassword,
-} from './store';
+} from './store.js';
 
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 if (!IS_SERVERLESS) {
@@ -110,8 +110,25 @@ export function createFacegramApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '2mb' }));
-  app.use(express.urlencoded({ extended: true }));
+
+  const jsonParser = express.json({ limit: '2mb' });
+  const urlencodedParser = express.urlencoded({ extended: true });
+
+  app.use((req, res, next) => {
+    if (req.body !== undefined && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
+
+  app.use((req, res, next) => {
+    if (req.body !== undefined && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      next();
+      return;
+    }
+    urlencodedParser(req, res, next);
+  });
 
   app.use('/api/v1', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

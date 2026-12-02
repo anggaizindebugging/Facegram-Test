@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FacegramDatabase } from '../src/shared/facegramDomain';
+import type { FacegramDatabase } from '../src/shared/facegramDomain.js';
 
 export const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 

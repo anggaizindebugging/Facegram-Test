@@ -51,8 +51,14 @@ export function AuthPage() {
       await login(loginUsername, loginPassword);
       navigate('/feed');
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.data?.message) {
-        setErrorMessage(err.response.data.message);
+      if (axios.isAxiosError(err)) {
+        if (err.response?.data?.message) {
+          setErrorMessage(err.response.data.message);
+        } else if (err.response?.status) {
+          setErrorMessage(`Gagal masuk (HTTP ${err.response.status}).`);
+        } else {
+          setErrorMessage('Gagal masuk. Periksa koneksi server Anda.');
+        }
       } else {
         setErrorMessage('Gagal masuk. Periksa koneksi server Anda.');
       }
@@ -76,9 +82,15 @@ export function AuthPage() {
       });
       navigate('/feed');
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.data) {
-        setErrorMessage(err.response.data.message || 'Registrasi gagal.');
-        if (err.response.data.errors) {
+      if (axios.isAxiosError(err)) {
+        if (err.response?.data?.message) {
+          setErrorMessage(err.response.data.message);
+        } else if (err.response?.status) {
+          setErrorMessage(`Registrasi gagal (HTTP ${err.response.status}).`);
+        } else {
+          setErrorMessage('Gagal mendaftar. Periksa koneksi server Anda.');
+        }
+        if (err.response?.data?.errors) {
           setFieldErrors(err.response.data.errors);
         }
       } else {
@@ -96,8 +108,18 @@ export function AuthPage() {
     try {
       await login(username, 'password123');
       navigate('/feed');
-    } catch {
-      setErrorMessage('Gagal masuk dengan akun demo.');
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        if (err.response?.data?.message) {
+          setErrorMessage(err.response.data.message);
+        } else if (err.response?.status) {
+          setErrorMessage(`Gagal masuk dengan akun demo (HTTP ${err.response.status}).`);
+        } else {
+          setErrorMessage('Gagal masuk dengan akun demo.');
+        }
+      } else {
+        setErrorMessage('Gagal masuk dengan akun demo.');
+      }
     } finally {
       setSubmitting(false);
     }

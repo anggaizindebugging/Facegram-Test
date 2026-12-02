@@ -1,7 +1,7 @@
 import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
-import { createFacegramApp } from './server/app';
+import { createFacegramApp } from './server/app.js';
 
 const PORT = Number(process.env.PORT || 3000);
 
