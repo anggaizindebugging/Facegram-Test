@@ -1,0 +1,334 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 24 && username.matches('^[a-z0-9_.]{3,24}$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'full_name', 'username', 'bio', 'avatar_url',
+          'is_private', 'directory_public', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'full_name', 'username', 'bio', 'avatar_url',
+          'is_private', 'directory_public', 'created_at', 'updated_at'
+        ])
+        && isValidId(data.uid)
+        && data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 80
+        && isValidUsername(data.username)
+        && data.bio is string && data.bio.size() <= 160
+        && data.avatar_url is string && data.avatar_url.size() <= 500
+        && data.is_private is bool
+        && data.directory_public is bool
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['uid', 'email', 'created_at', 'updated_at'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'username', 'created_at'])
+        && data.keys().hasOnly(['uid', 'username', 'created_at'])
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && data.created_at is timestamp;
+    }
+
+    function isValidAttachmentUrl(url) {
+      return url is string && url.size() >= 1 && url.size() <= 260000
+        && (
+          url.matches('^https://.*')
+          || url.matches('^/src/assets/.*')
+          || url.matches('^/assets/.*')
+          || url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll([
+          'author_uid', 'author_username', 'author_full_name', 'author_avatar_url',
+          'author_is_private', 'caption', 'attachments', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'author_uid', 'author_username', 'author_full_name', 'author_avatar_url',
+          'author_is_private', 'caption', 'attachments', 'created_at', 'updated_at'
+        ])
+        && isValidId(data.author_uid)
+        && isValidUsername(data.author_username)
+        && data.author_full_name is string && data.author_full_name.size() >= 2 && data.author_full_name.size() <= 80
+        && data.author_avatar_url is string && data.author_avatar_url.size() <= 500
+        && data.author_is_private is bool
+        && data.caption is string && data.caption.size() <= 1000
+        && data.attachments is list
+        && data.attachments.size() >= 1 && data.attachments.size() <= 4
+        && isValidAttachmentUrl(data.attachments[0])
+        && (data.attachments.size() < 2 || isValidAttachmentUrl(data.attachments[1]))
+        && (data.attachments.size() < 3 || isValidAttachmentUrl(data.attachments[2]))
+        && (data.attachments.size() < 4 || isValidAttachmentUrl(data.attachments[3]))
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidFollow(data) {
+      return data.keys().hasAll([
+          'follower_uid', 'following_uid',
+          'follower_username', 'follower_full_name', 'follower_avatar_url',
+          'following_username', 'following_full_name', 'following_avatar_url',
+          'following_is_private', 'is_accepted', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'follower_uid', 'following_uid',
+          'follower_username', 'follower_full_name', 'follower_avatar_url',
+          'following_username', 'following_full_name', 'following_avatar_url',
+          'following_is_private', 'is_accepted', 'created_at', 'updated_at'
+        ])
+        && isValidId(data.follower_uid)
+        && isValidId(data.following_uid)
+        && isValidUsername(data.follower_username)
+        && data.follower_full_name is string && data.follower_full_name.size() >= 2 && data.follower_full_name.size() <= 80
+        && data.follower_avatar_url is string && data.follower_avatar_url.size() <= 500
+        && isValidUsername(data.following_username)
+        && data.following_full_name is string && data.following_full_name.size() >= 2 && data.following_full_name.size() <= 80
+        && data.following_avatar_url is string && data.following_avatar_url.size() <= 500
+        && data.following_is_private is bool
+        && data.is_accepted is bool
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidPrivatePostAccess(data) {
+      return data.keys().hasAll(['viewer_uid', 'author_uid', 'post_id', 'created_at'])
+        && data.keys().hasOnly(['viewer_uid', 'author_uid', 'post_id', 'created_at'])
+        && isValidId(data.viewer_uid)
+        && isValidId(data.author_uid)
+        && isValidId(data.post_id)
+        && data.created_at is timestamp;
+    }
+
+    // 1. Public user profile directory (zero PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || resource.data.directory_public == true);
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().directory_public == true
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().directory_public == existing().directory_public
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['full_name', 'bio', 'avatar_url', 'is_private', 'updated_at']);
+      allow delete: if false;
+
+      // 2. Owner-only isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && userId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'account'
+          && userId == request.auth.uid
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().created_at == request.time
+          && incoming().updated_at == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'account'
+          && userId == request.auth.uid
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().created_at == existing().created_at
+          && incoming().updated_at == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updated_at']);
+        allow delete: if false;
+      }
+    }
+
+    // 3. Atomic username uniqueness registry
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming())
+        && incoming().username == username
+        && incoming().uid == request.auth.uid
+        && incoming().created_at == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // 4. Posts with private-account list protection
+    match /posts/{postId} {
+      allow get: if isSignedIn()
+        && isValidId(postId)
+        && (
+          resource.data.author_uid == request.auth.uid
+          || resource.data.author_is_private == false
+          || (
+            exists(/databases/$(database)/documents/follows/$(request.auth.uid + '__' + resource.data.author_uid))
+            && get(/databases/$(database)/documents/follows/$(request.auth.uid + '__' + resource.data.author_uid)).data.is_accepted == true
+          )
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.author_uid == request.auth.uid
+          || resource.data.author_is_private == false
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().author_uid == request.auth.uid
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && incoming().author_is_private == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_private
+        && incoming().author_username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+        && incoming().author_full_name == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.full_name;
+      allow update: if isVerifiedUser()
+        && isValidId(postId)
+        && resource.data.author_uid == request.auth.uid
+        && isValidPost(incoming())
+        && incoming().author_uid == existing().author_uid
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'updated_at'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['author_is_private', 'updated_at'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['author_full_name', 'updated_at'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['author_is_private', 'author_full_name', 'updated_at'])
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(postId)
+        && resource.data.author_uid == request.auth.uid;
+    }
+
+    // 5. Follow relationships keyed as {follower_uid}__{following_uid}
+    match /follows/{followId} {
+      allow get: if isSignedIn()
+        && isValidId(followId)
+        && (
+          resource.data.follower_uid == request.auth.uid
+          || resource.data.following_uid == request.auth.uid
+          || resource.data.is_accepted == true
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.follower_uid == request.auth.uid
+          || resource.data.following_uid == request.auth.uid
+          || resource.data.is_accepted == true
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(followId)
+        && isValidFollow(incoming())
+        && followId == (request.auth.uid + '__' + incoming().following_uid)
+        && incoming().follower_uid == request.auth.uid
+        && incoming().follower_uid != incoming().following_uid
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/users/$(incoming().following_uid))
+        && incoming().follower_username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+        && incoming().following_username == get(/databases/$(database)/documents/users/$(incoming().following_uid)).data.username
+        && incoming().following_is_private == get(/databases/$(database)/documents/users/$(incoming().following_uid)).data.is_private
+        && incoming().is_accepted == (!get(/databases/$(database)/documents/users/$(incoming().following_uid)).data.is_private);
+      allow update: if isVerifiedUser()
+        && isValidId(followId)
+        && resource.data.following_uid == request.auth.uid
+        && resource.data.is_accepted == false
+        && isValidFollow(incoming())
+        && incoming().follower_uid == existing().follower_uid
+        && incoming().following_uid == existing().following_uid
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().is_accepted == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['is_accepted', 'updated_at']);
+      allow delete: if isVerifiedUser()
+        && isValidId(followId)
+        && (
+          resource.data.follower_uid == request.auth.uid
+          || resource.data.following_uid == request.auth.uid
+        );
+    }
+
+    // 6. Accepted-follower post index for private accounts
+    match /private_post_access/{accessId} {
+      allow get: if isSignedIn()
+        && isValidId(accessId)
+        && (
+          resource.data.viewer_uid == request.auth.uid
+          || resource.data.author_uid == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.viewer_uid == request.auth.uid
+          || resource.data.author_uid == request.auth.uid
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(accessId)
+        && isValidPrivatePostAccess(incoming())
+        && incoming().author_uid == request.auth.uid
+        && incoming().created_at == request.time
+        && accessId == (incoming().viewer_uid + '__' + incoming().post_id)
+        && exists(/databases/$(database)/documents/posts/$(incoming().post_id))
+        && get(/databases/$(database)/documents/posts/$(incoming().post_id)).data.author_uid == request.auth.uid
+        && exists(/databases/$(database)/documents/follows/$(incoming().viewer_uid + '__' + request.auth.uid))
+        && get(/databases/$(database)/documents/follows/$(incoming().viewer_uid + '__' + request.auth.uid)).data.is_accepted == true;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(accessId)
+        && (
+          resource.data.author_uid == request.auth.uid
+          || resource.data.viewer_uid == request.auth.uid
+        );
+    }
+  }
+}

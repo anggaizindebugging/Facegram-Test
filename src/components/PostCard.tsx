@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ImageOff, Lock, Trash2 } from 'lucide-react';
-import type { HydratedPost } from '../shared/facegramDomain';
+import { Check, ImageOff, Lock, Pencil, Trash2, X } from 'lucide-react';
+import type { FacegramPost } from '../lib/firestoreFacegram';
+import { FACEGRAM_LIMITS, isValidFirestoreAttachmentUrl } from '../shared/validationConstants';
 import { Avatar } from './Avatar';
 
 interface PostCardProps {
-  post: HydratedPost;
-  currentUserId: number;
-  onDelete?: (postId: number) => Promise<void>;
+  post: FacegramPost;
+  currentUserUid: string;
+  onDelete?: (postId: string) => Promise<void>;
+  onUpdateCaption?: (postId: string, caption: string) => Promise<void>;
 }
 
 function formatRelativeTime(isoDate: string): string {
@@ -25,20 +27,14 @@ function formatRelativeTime(isoDate: string): string {
   });
 }
 
-function isSafeImageSrc(src: string): boolean {
-  return (
-    src.startsWith('/uploads/') ||
-    src.startsWith('/src/assets/') ||
-    src.startsWith('/assets/') ||
-    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
-  );
-}
-
-export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
+export function PostCard({ post, currentUserUid, onDelete, onUpdateCaption }: PostCardProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draftCaption, setDraftCaption] = useState(post.caption);
+  const [savingCaption, setSavingCaption] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
-  const isOwner = post.user.id === currentUserId;
+  const isOwner = post.user.uid === currentUserUid;
 
   const handleConfirmDelete = async () => {
     if (!onDelete) return;
@@ -48,6 +44,17 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
     } finally {
       setDeleting(false);
       setConfirmDelete(false);
+    }
+  };
+
+  const handleSaveCaption = async () => {
+    if (!onUpdateCaption) return;
+    setSavingCaption(true);
+    try {
+      await onUpdateCaption(post.id, draftCaption);
+      setEditing(false);
+    } finally {
+      setSavingCaption(false);
     }
   };
 
@@ -62,7 +69,7 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
           to={`/profile/${post.user.username}`}
           className="flex items-center gap-3 min-w-0 group"
         >
-          <Avatar name={post.user.full_name} src={post.user.avatar_url} size="md" />
+          <Avatar name={post.user.full_name} src={post.user.avatar_url || null} size="md" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-display font-semibold text-sm text-slate-900 group-hover:text-blue-600 transition-colors truncate">
@@ -80,19 +87,34 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
           </div>
         </Link>
 
-        {isOwner && onDelete && (
-          <div className="shrink-0 flex items-center gap-2">
-            {!confirmDelete ? (
+        {isOwner && (onDelete || onUpdateCaption) && (
+          <div className="shrink-0 flex items-center gap-1.5">
+            {onUpdateCaption && !confirmDelete && !editing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftCaption(post.caption);
+                  setEditing(true);
+                }}
+                aria-label={`Edit caption post ${post.id}`}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit
+              </button>
+            )}
+            {onDelete && !confirmDelete && !editing && (
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 aria-label={`Hapus post ${post.id}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus
               </button>
-            ) : (
+            )}
+            {confirmDelete && (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -125,10 +147,10 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
               : 'grid grid-cols-2 gap-0.5 bg-slate-100'
           }
         >
-          {post.attachments.map((att) =>
-            brokenImages[att.id] || !isSafeImageSrc(att.storage_path) ? (
+          {post.attachments.map((src, idx) =>
+            brokenImages[idx] || !isValidFirestoreAttachmentUrl(src) ? (
               <div
-                key={att.id}
+                key={`${post.id}-${idx}`}
                 className="aspect-[4/3] w-full flex flex-col items-center justify-center gap-2 bg-slate-100 text-slate-500 p-6"
               >
                 <ImageOff className="w-6 h-6 text-slate-400" />
@@ -136,11 +158,11 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
               </div>
             ) : (
               <img
-                key={att.id}
-                src={att.storage_path}
+                key={`${post.id}-${idx}`}
+                src={src}
                 alt={post.caption || `Foto oleh ${post.user.full_name}`}
                 referrerPolicy="no-referrer"
-                onError={() => setBrokenImages((prev) => ({ ...prev, [att.id]: true }))}
+                onError={() => setBrokenImages((prev) => ({ ...prev, [idx]: true }))}
                 className="w-full aspect-[4/3] object-cover block"
               />
             )
@@ -148,19 +170,52 @@ export function PostCard({ post, currentUserId, onDelete }: PostCardProps) {
         </div>
       )}
 
-      {/* Caption */}
-      {post.caption && (
-        <div className="px-5 py-4">
-          <p className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
-            <Link
-              to={`/profile/${post.user.username}`}
-              className="font-semibold text-slate-900 hover:text-blue-600 mr-2"
+      {/* Caption / Edit Caption */}
+      {editing ? (
+        <div className="px-5 py-4 space-y-3 bg-slate-50 border-t border-slate-100">
+          <textarea
+            rows={3}
+            maxLength={FACEGRAM_LIMITS.CAPTION_MAX}
+            value={draftCaption}
+            onChange={(e) => setDraftCaption(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+            placeholder="Perbarui caption postingan..."
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={savingCaption}
+              onClick={() => setEditing(false)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
             >
-              @{post.user.username}
-            </Link>
-            {post.caption}
-          </p>
+              <X className="w-3.5 h-3.5" />
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={savingCaption}
+              onClick={handleSaveCaption}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {savingCaption ? 'Menyimpan...' : 'Simpan Caption'}
+            </button>
+          </div>
         </div>
+      ) : (
+        post.caption && (
+          <div className="px-5 py-4">
+            <p className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
+              <Link
+                to={`/profile/${post.user.username}`}
+                className="font-semibold text-slate-900 hover:text-blue-600 mr-2"
+              >
+                @{post.user.username}
+              </Link>
+              {post.caption}
+            </p>
+          </div>
+        )
       )}
     </article>
   );

@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile directory document for a Facegram user (strictly PII-free).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display full name of the user."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_.]{3,24}$",
+          "description": "Unique lowercase Facegram handle."
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Short public biography."
+        },
+        "avatar_url": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Profile avatar URL or empty string."
+        },
+        "is_private": {
+          "type": "boolean",
+          "description": "Whether posts require follower approval."
+        },
+        "directory_public": {
+          "type": "boolean",
+          "description": "Explicit opt-in flag indicating profile metadata is searchable in Explore."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "full_name",
+        "username",
+        "bio",
+        "avatar_url",
+        "is_private",
+        "directory_public",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document accessible strictly by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "created_at", "updated_at"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic uniqueness reservation mapping a lowercase username to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_.]{3,24}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "created_at"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "A Facegram photo post with bounded attachment URLs/URIs and privacy metadata.",
+      "type": "object",
+      "properties": {
+        "author_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_.]{3,24}$"
+        },
+        "author_full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "author_avatar_url": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "author_is_private": {
+          "type": "boolean"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "attachments": {
+          "type": "array",
+          "description": "1 to 4 image URLs or compressed image payloads."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "author_uid",
+        "author_username",
+        "author_full_name",
+        "author_avatar_url",
+        "author_is_private",
+        "caption",
+        "attachments",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Follow edge between follower_uid and following_uid with private-account approval state.",
+      "type": "object",
+      "properties": {
+        "follower_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "following_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "follower_username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_.]{3,24}$"
+        },
+        "follower_full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "follower_avatar_url": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "following_username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_.]{3,24}$"
+        },
+        "following_full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "following_avatar_url": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "following_is_private": {
+          "type": "boolean"
+        },
+        "is_accepted": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "follower_uid",
+        "following_uid",
+        "follower_username",
+        "follower_full_name",
+        "follower_avatar_url",
+        "following_username",
+        "following_full_name",
+        "following_avatar_url",
+        "following_is_private",
+        "is_accepted",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "PrivatePostAccess": {
+      "title": "PrivatePostAccess",
+      "description": "Index granting an accepted follower visibility to discover a private author's post IDs without list-time lookups.",
+      "type": "object",
+      "properties": {
+        "viewer_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "post_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["viewer_uid", "author_uid", "post_id", "created_at"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Public Facegram user profiles (zero PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Owner-only PII record containing email."
+    },
+    "/usernames/{username}": {
+      "schema": {
+        "$ref": "#/entities/UsernameClaim"
+      },
+      "description": "Atomic username uniqueness registry."
+    },
+    "/posts/{postId}": {
+      "schema": {
+        "$ref": "#/entities/Post"
+      },
+      "description": "Facegram posts with author metadata and bounded attachment list."
+    },
+    "/follows/{followId}": {
+      "schema": {
+        "$ref": "#/entities/Follow"
+      },
+      "description": "Follow relationships keyed as {follower_uid}__{following_uid}."
+    },
+    "/private_post_access/{accessId}": {
+      "schema": {
+        "$ref": "#/entities/PrivatePostAccess"
+      },
+      "description": "Accepted-follower post index for private accounts."
+    }
+  }
+}

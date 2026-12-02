@@ -215,3 +215,39 @@ test('signBearerToken and verifyBearerToken verify valid tokens and reject tampe
   const expired = signBearerToken(1, 'nadia_putri', -10).token;
   assert.equal(verifyBearerToken(expired), null);
 });
+
+import {
+  isValidFirestoreAttachmentUrl,
+  sanitizePostCaption,
+  validateProfileSetupInput,
+} from './validationConstants';
+
+test('validateProfileSetupInput enforces blueprint bounds and username pattern', () => {
+  const invalid = validateProfileSetupInput({
+    full_name: 'A',
+    username: 'Invalid Name!',
+    bio: 'x'.repeat(161),
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.full_name);
+  assert.ok(invalid.errors.username);
+  assert.ok(invalid.errors.bio);
+
+  const valid = validateProfileSetupInput({
+    full_name: '  Angga Pratama ',
+    username: 'Angga_Dev01 ',
+    bio: ' Peserta LKS ',
+  });
+  assert.equal(valid.valid, true);
+  assert.equal(valid.normalized.username, 'angga_dev01');
+  assert.equal(valid.normalized.full_name, 'Angga Pratama');
+});
+
+test('isValidFirestoreAttachmentUrl allows safe HTTPS, asset paths, and bounded data URLs while blocking XSS schemes', () => {
+  assert.equal(isValidFirestoreAttachmentUrl('https://example.com/photo.jpg'), true);
+  assert.equal(isValidFirestoreAttachmentUrl('/src/assets/images/sample.jpg'), true);
+  assert.equal(isValidFirestoreAttachmentUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg=='), true);
+  assert.equal(isValidFirestoreAttachmentUrl('javascript:alert(1)'), false);
+  assert.equal(isValidFirestoreAttachmentUrl('data:text/html;base64,PHNjcmlwdD4='), false);
+  assert.equal(sanitizePostCaption('  Halo Facegram  '), 'Halo Facegram');
+});

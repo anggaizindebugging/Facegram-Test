@@ -2,29 +2,35 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Lock, Search, UserCheck, UserPlus } from 'lucide-react';
 import {
-  apiFollowUser,
-  apiGetUsers,
-  apiUnfollowUser,
+  discoverUsers,
+  followUser,
+  unfollowUser,
   type DiscoverUserItem,
-} from '../lib/api';
+} from '../lib/firestoreFacegram';
+import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
 
 export function ExplorePage() {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<DiscoverUserItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyUsername, setBusyUsername] = useState<string | null>(null);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const fetchUsers = useCallback(async (search: string) => {
-    setLoading(true);
-    try {
-      const list = await apiGetUsers(search);
-      setUsers(list);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchUsers = useCallback(
+    async (search: string) => {
+      if (!user) return;
+      setLoading(true);
+      try {
+        const list = await discoverUsers(user.uid, search);
+        setUsers(list);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user]
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -34,21 +40,24 @@ export function ExplorePage() {
   }, [query, fetchUsers]);
 
   const handleFollowToggle = async (target: DiscoverUserItem) => {
-    setBusyUsername(target.username);
+    if (!user) return;
+    setBusyUid(target.uid);
     setFeedback(null);
     try {
       if (target.following_status === 'not-following') {
-        const res = await apiFollowUser(target.username);
+        const res = await followUser(user, target);
         setFeedback(res.message);
       } else {
-        const res = await apiUnfollowUser(target.username);
-        setFeedback(res.message);
+        const msg = await unfollowUser(user.uid, target.uid);
+        setFeedback(msg);
       }
       await fetchUsers(query);
     } finally {
-      setBusyUsername(null);
+      setBusyUid(null);
     }
   };
+
+  if (!user) return null;
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -104,7 +113,7 @@ export function ExplorePage() {
         <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
           {users.map((person) => (
             <div
-              key={person.id}
+              key={person.uid}
               data-testid={`user-row-${person.username}`}
               className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
@@ -112,7 +121,7 @@ export function ExplorePage() {
                 to={`/profile/${person.username}`}
                 className="flex items-start gap-3.5 min-w-0 group"
               >
-                <Avatar name={person.full_name} src={person.avatar_url} size="md" />
+                <Avatar name={person.full_name} src={person.avatar_url || null} size="md" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-display font-semibold text-sm text-slate-900 group-hover:text-blue-600 truncate">
@@ -124,8 +133,6 @@ export function ExplorePage() {
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">
                     <span>@{person.username}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{person.posts_count} post</span>
                     <span aria-hidden="true">·</span>
                     <span>{person.followers_count} followers</span>
                     <span aria-hidden="true">·</span>
@@ -148,7 +155,7 @@ export function ExplorePage() {
                 {!person.is_your_account && (
                   <button
                     type="button"
-                    disabled={busyUsername === person.username}
+                    disabled={busyUid === person.uid}
                     onClick={() => handleFollowToggle(person)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                       person.following_status === 'following'

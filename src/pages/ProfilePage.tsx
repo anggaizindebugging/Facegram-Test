@@ -1,58 +1,72 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, Globe, Lock, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { Check, Globe, Lock, Pencil, Plus, UserCheck, UserPlus, X } from 'lucide-react';
 import {
-  apiAcceptFollowRequest,
-  apiDeletePost,
-  apiFollowUser,
-  apiGetUserProfile,
-  apiRejectFollowRequest,
-  apiUnfollowUser,
-  apiUpdateMyPrivacy,
-} from '../lib/api';
-import type { UserProfilePayload } from '../shared/facegramDomain';
+  acceptFollowRequest,
+  deletePost,
+  followUser,
+  getUserProfileByUsername,
+  rejectFollowRequest,
+  unfollowUser,
+  updatePostCaption,
+  type FacegramProfilePayload,
+} from '../lib/firestoreFacegram';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
 import { PostCard } from '../components/PostCard';
+import { FACEGRAM_LIMITS } from '../shared/validationConstants';
 
 type ProfileTab = 'posts' | 'followers' | 'following';
 
 export function ProfilePage() {
   const { username } = useParams<{ username: string }>();
-  const { user: currentUser, setUser } = useAuth();
-  const [profile, setProfile] = useState<UserProfilePayload | null>(null);
+  const { user: currentUser, updateProfile } = useAuth();
+  const [profile, setProfile] = useState<FacegramProfilePayload | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
+  // Inline Edit Profile state
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [editFullName, setEditFullName] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editPrivate, setEditPrivate] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+
   const loadProfile = useCallback(async () => {
-    if (!username) return;
+    if (!username || !currentUser) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGetUserProfile(username);
-      setProfile(data);
+      const data = await getUserProfileByUsername(currentUser.uid, username);
+      if (!data) {
+        setError('Profil pengguna tidak ditemukan.');
+        setProfile(null);
+      } else {
+        setProfile(data);
+      }
     } catch {
       setError('Profil pengguna tidak ditemukan.');
     } finally {
       setLoading(false);
     }
-  }, [username]);
+  }, [username, currentUser]);
 
   useEffect(() => {
     setActiveTab('posts');
+    setEditingProfile(false);
     loadProfile();
   }, [loadProfile]);
 
   const handleFollowAction = async () => {
-    if (!profile) return;
+    if (!profile || !currentUser) return;
     setBusyAction(true);
     try {
       if (profile.following_status === 'not-following') {
-        await apiFollowUser(profile.user.username);
+        await followUser(currentUser, profile.user);
       } else {
-        await apiUnfollowUser(profile.user.username);
+        await unfollowUser(currentUser.uid, profile.user.uid);
       }
       await loadProfile();
     } finally {
@@ -63,37 +77,78 @@ export function ProfilePage() {
   const handleTogglePrivacy = async () => {
     if (!profile || !profile.is_your_account) return;
     setBusyAction(true);
+    setProfileMsg(null);
     try {
-      const res = await apiUpdateMyPrivacy(!profile.user.is_private);
-      setUser(res.user);
+      await updateProfile({
+        full_name: profile.user.full_name,
+        bio: profile.user.bio,
+        is_private: !profile.user.is_private,
+      });
       await loadProfile();
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleAcceptRequest = async (requesterUsername: string) => {
+  const openEditProfile = () => {
+    if (!profile) return;
+    setEditFullName(profile.user.full_name);
+    setEditBio(profile.user.bio);
+    setEditPrivate(profile.user.is_private);
+    setProfileMsg(null);
+    setEditingProfile(true);
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusyAction(true);
+    setProfileMsg(null);
+    try {
+      await updateProfile({
+        full_name: editFullName,
+        bio: editBio,
+        is_private: editPrivate,
+      });
+      setEditingProfile(false);
+      setProfileMsg('Profil berhasil diperbarui di Cloud Firestore.');
+      await loadProfile();
+    } catch (err) {
+      setProfileMsg(err instanceof Error ? err.message : 'Gagal memperbarui profil.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleAcceptRequest = async (requesterUid: string) => {
+    if (!currentUser) return;
     setBusyAction(true);
     try {
-      await apiAcceptFollowRequest(requesterUsername);
+      await acceptFollowRequest(currentUser.uid, requesterUid);
       await loadProfile();
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleRejectRequest = async (requesterUsername: string) => {
+  const handleRejectRequest = async (requesterUid: string) => {
+    if (!currentUser) return;
     setBusyAction(true);
     try {
-      await apiRejectFollowRequest(requesterUsername);
+      await rejectFollowRequest(currentUser.uid, requesterUid);
       await loadProfile();
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleDeletePost = async (postId: number) => {
-    await apiDeletePost(postId);
+  const handleDeletePost = async (postId: string) => {
+    if (!currentUser) return;
+    await deletePost(postId, currentUser.uid);
+    await loadProfile();
+  };
+
+  const handleUpdateCaption = async (postId: string, caption: string) => {
+    await updatePostCaption(postId, caption);
     await loadProfile();
   };
 
@@ -139,7 +194,7 @@ export function ProfilePage() {
       <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
           <div className="flex items-start gap-5">
-            <Avatar name={profile.user.full_name} src={profile.user.avatar_url} size="lg" />
+            <Avatar name={profile.user.full_name} src={profile.user.avatar_url || null} size="lg" />
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-2xl font-bold text-slate-900">
@@ -169,6 +224,15 @@ export function ProfilePage() {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {profile.is_your_account ? (
               <>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={openEditProfile}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit Profil
+                </button>
                 <button
                   type="button"
                   disabled={busyAction}
@@ -226,6 +290,72 @@ export function ProfilePage() {
           </div>
         </div>
 
+        {profileMsg && (
+          <div className="px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
+            {profileMsg}
+          </div>
+        )}
+
+        {editingProfile && profile.is_your_account && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
+          >
+            <h2 className="font-display text-sm font-semibold text-slate-900">Edit Profil Anda</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Lengkap
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={FACEGRAM_LIMITS.FULL_NAME_MIN}
+                  maxLength={FACEGRAM_LIMITS.FULL_NAME_MAX}
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Bio Singkat</label>
+                <input
+                  type="text"
+                  maxLength={FACEGRAM_LIMITS.BIO_MAX}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editPrivate}
+                onChange={(e) => setEditPrivate(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300"
+              />
+              Akun Privat (butuh persetujuan follower)
+            </label>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingProfile(false)}
+                className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                {busyAction ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </div>
+          </form>
+        )}
+
         {/* Metrics & Tab Switcher */}
         <div className="pt-5 border-t border-slate-100 flex flex-wrap items-center gap-2">
           <button
@@ -237,7 +367,7 @@ export function ProfilePage() {
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            {profile.posts_count} Postingan
+            {profile.can_view_posts ? `${profile.posts_count} Postingan` : 'Postingan'}
           </button>
           <button
             type="button"
@@ -275,14 +405,14 @@ export function ProfilePage() {
             <ul className="divide-y divide-slate-100">
               {profile.pending_requests.map((reqUser) => (
                 <li
-                  key={reqUser.id}
+                  key={reqUser.uid}
                   className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
                 >
                   <Link
                     to={`/profile/${reqUser.username}`}
                     className="flex items-center gap-3 min-w-0"
                   >
-                    <Avatar name={reqUser.full_name} src={reqUser.avatar_url} size="sm" />
+                    <Avatar name={reqUser.full_name} src={reqUser.avatar_url || null} size="sm" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-slate-900 truncate">
                         {reqUser.full_name}
@@ -294,7 +424,7 @@ export function ProfilePage() {
                     <button
                       type="button"
                       disabled={busyAction}
-                      onClick={() => handleAcceptRequest(reqUser.username)}
+                      onClick={() => handleAcceptRequest(reqUser.uid)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -303,7 +433,7 @@ export function ProfilePage() {
                     <button
                       type="button"
                       disabled={busyAction}
-                      onClick={() => handleRejectRequest(reqUser.username)}
+                      onClick={() => handleRejectRequest(reqUser.uid)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -352,8 +482,9 @@ export function ProfilePage() {
                 <PostCard
                   key={post.id}
                   post={post}
-                  currentUserId={currentUser.id}
+                  currentUserUid={currentUser.uid}
                   onDelete={profile.is_your_account ? handleDeletePost : undefined}
+                  onUpdateCaption={profile.is_your_account ? handleUpdateCaption : undefined}
                 />
               ))}
             </div>
@@ -368,11 +499,11 @@ export function ProfilePage() {
           ) : (
             profile.followers.map((person) => (
               <Link
-                key={person.id}
+                key={person.uid}
                 to={`/profile/${person.username}`}
                 className="p-4 flex items-center gap-3 hover:bg-slate-50 transition-colors"
               >
-                <Avatar name={person.full_name} src={person.avatar_url} size="sm" />
+                <Avatar name={person.full_name} src={person.avatar_url || null} size="sm" />
                 <div>
                   <p className="text-sm font-medium text-slate-900">{person.full_name}</p>
                   <p className="text-xs text-slate-500">@{person.username}</p>
@@ -392,11 +523,11 @@ export function ProfilePage() {
           ) : (
             profile.following.map((person) => (
               <Link
-                key={person.id}
+                key={person.uid}
                 to={`/profile/${person.username}`}
                 className="p-4 flex items-center gap-3 hover:bg-slate-50 transition-colors"
               >
-                <Avatar name={person.full_name} src={person.avatar_url} size="sm" />
+                <Avatar name={person.full_name} src={person.avatar_url || null} size="sm" />
                 <div>
                   <p className="text-sm font-medium text-slate-900">{person.full_name}</p>
                   <p className="text-xs text-slate-500">@{person.username}</p>

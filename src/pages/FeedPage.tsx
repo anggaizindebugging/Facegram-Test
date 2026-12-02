@@ -2,82 +2,88 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, UserPlus } from 'lucide-react';
 import {
-  apiDeletePost,
-  apiFollowUser,
-  apiGetFeedPosts,
-  apiGetFollowing,
-  apiGetUsers,
-  apiUnfollowUser,
+  deletePost,
+  discoverUsers,
+  followUser,
+  getFollowingList,
+  getVisibleFeedPosts,
+  unfollowUser,
+  updatePostCaption,
   type DiscoverUserItem,
-} from '../lib/api';
-import type { FollowingListItem, HydratedPost } from '../shared/facegramDomain';
+  type FacegramFollowingItem,
+  type FacegramPost,
+} from '../lib/firestoreFacegram';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
 import { PostCard } from '../components/PostCard';
 
 export function FeedPage() {
-  const { user, logout } = useAuth();
-  const [posts, setPosts] = useState<HydratedPost[]>([]);
-  const [following, setFollowing] = useState<FollowingListItem[]>([]);
+  const { user } = useAuth();
+  const [posts, setPosts] = useState<FacegramPost[]>([]);
+  const [following, setFollowing] = useState<FacegramFollowingItem[]>([]);
   const [suggestions, setSuggestions] = useState<DiscoverUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyUsername, setBusyUsername] = useState<string | null>(null);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
 
   const loadFeedData = useCallback(async () => {
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {
-      const feedPosts = await apiGetFeedPosts();
-      const followingList = await apiGetFollowing();
-      const allUsers = await apiGetUsers();
+      const [feedPosts, followingList, allUsers] = await Promise.all([
+        getVisibleFeedPosts(user.uid),
+        getFollowingList(user.uid),
+        discoverUsers(user.uid),
+      ]);
       setPosts(feedPosts);
       setFollowing(followingList);
       setSuggestions(
         allUsers.filter((u) => !u.is_your_account && u.following_status === 'not-following')
       );
-    } catch (err) {
-      if (
-        typeof err === 'object' &&
-        err !== null &&
-        'response' in err &&
-        (err as { response?: { status?: number } }).response?.status === 401
-      ) {
-        await logout();
-        return;
-      }
+    } catch {
       setError('Gagal memuat newsfeed. Coba muat ulang halaman.');
     } finally {
       setLoading(false);
     }
-  }, [logout]);
+  }, [user]);
 
   useEffect(() => {
     loadFeedData();
   }, [loadFeedData]);
 
-  const handleDeletePost = async (postId: number) => {
-    await apiDeletePost(postId);
+  const handleDeletePost = async (postId: string) => {
+    if (!user) return;
+    await deletePost(postId, user.uid);
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   };
 
-  const handleFollowSuggestion = async (username: string) => {
-    setBusyUsername(username);
+  const handleUpdateCaption = async (postId: string, caption: string) => {
+    await updatePostCaption(postId, caption);
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId ? { ...p, caption: caption.trim() } : p))
+    );
+  };
+
+  const handleFollowSuggestion = async (target: DiscoverUserItem) => {
+    if (!user) return;
+    setBusyUid(target.uid);
     try {
-      await apiFollowUser(username);
+      await followUser(user, target);
       await loadFeedData();
     } finally {
-      setBusyUsername(null);
+      setBusyUid(null);
     }
   };
 
-  const handleUnfollow = async (username: string) => {
-    setBusyUsername(username);
+  const handleUnfollow = async (targetUid: string) => {
+    if (!user) return;
+    setBusyUid(targetUid);
     try {
-      await apiUnfollowUser(username);
+      await unfollowUser(user.uid, targetUid);
       await loadFeedData();
     } finally {
-      setBusyUsername(null);
+      setBusyUid(null);
     }
   };
 
@@ -164,8 +170,9 @@ export function FeedPage() {
                 <PostCard
                   key={post.id}
                   post={post}
-                  currentUserId={user.id}
+                  currentUserUid={user.uid}
                   onDelete={handleDeletePost}
+                  onUpdateCaption={handleUpdateCaption}
                 />
               ))}
             </div>
@@ -177,7 +184,7 @@ export function FeedPage() {
           {/* Active User Card */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <Link to={`/profile/${user.username}`} className="flex items-center gap-3 group">
-              <Avatar name={user.full_name} src={user.avatar_url} size="md" />
+              <Avatar name={user.full_name} src={user.avatar_url || null} size="md" />
               <div className="min-w-0">
                 <p className="font-display font-semibold text-sm text-slate-900 group-hover:text-blue-600 truncate">
                   {user.full_name}
@@ -211,14 +218,14 @@ export function FeedPage() {
               <ul className="divide-y divide-slate-100">
                 {following.map((person) => (
                   <li
-                    key={person.id}
+                    key={person.uid}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                   >
                     <Link
                       to={`/profile/${person.username}`}
                       className="flex items-center gap-2.5 min-w-0 group"
                     >
-                      <Avatar name={person.full_name} src={person.avatar_url} size="sm" />
+                      <Avatar name={person.full_name} src={person.avatar_url || null} size="sm" />
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-900 group-hover:text-blue-600 truncate">
                           {person.full_name}
@@ -231,8 +238,8 @@ export function FeedPage() {
                     </Link>
                     <button
                       type="button"
-                      disabled={busyUsername === person.username}
-                      onClick={() => handleUnfollow(person.username)}
+                      disabled={busyUid === person.uid}
+                      onClick={() => handleUnfollow(person.uid)}
                       className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {person.is_requested ? 'Batalkan' : 'Unfollow'}
@@ -252,14 +259,14 @@ export function FeedPage() {
               <ul className="divide-y divide-slate-100">
                 {suggestions.map((person) => (
                   <li
-                    key={person.id}
+                    key={person.uid}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                   >
                     <Link
                       to={`/profile/${person.username}`}
                       className="flex items-center gap-2.5 min-w-0 group"
                     >
-                      <Avatar name={person.full_name} src={person.avatar_url} size="sm" />
+                      <Avatar name={person.full_name} src={person.avatar_url || null} size="sm" />
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-900 group-hover:text-blue-600 truncate">
                           {person.full_name}
@@ -271,8 +278,8 @@ export function FeedPage() {
                     </Link>
                     <button
                       type="button"
-                      disabled={busyUsername === person.username}
-                      onClick={() => handleFollowSuggestion(person.username)}
+                      disabled={busyUid === person.uid}
+                      onClick={() => handleFollowSuggestion(person)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <UserPlus className="w-3.5 h-3.5" />

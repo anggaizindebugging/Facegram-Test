@@ -40,6 +40,9 @@ export default defineConfig(() => {
             if (id.includes('node_modules/react') || id.includes('node_modules/react-router')) {
               return 'react-vendor';
             }
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'firebase-vendor';
+            }
             if (id.includes('node_modules/axios')) {
               return 'http-vendor';
             }
